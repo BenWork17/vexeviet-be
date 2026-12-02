@@ -127,7 +127,11 @@ Tập lệnh `packages/database/prisma/seed-scale-5k.ts` khởi tạo tập dữ
 
 ```bash
 # Chạy tại thư mục gốc vexeviet-be (nạp vào DATABASE_URL hiện có trong .env)
+# Mặc định từ chối xóa nếu DB đã có >= 10 users; thêm FORCE_RESEED=true nếu cố tình nạp lại toàn bộ
 pnpm db:seed:5k
+# Đẩy migration Prisma (bao gồm bảng travel_knowledge_docs cho Hybrid RAG) và tạo vector index
+pnpm prisma:deploy
+pnpm rag:index
 ```
 
 Các tài khoản tiêu biểu sau khi nạp dữ liệu:
@@ -173,13 +177,17 @@ Trên các nền tảng container miễn phí giới hạn 512 MB RAM và 750 gi
 | `VNPAY_TMN_CODE` | Tuỳ chọn | Mã định danh sandbox | Mã website đăng ký với cổng thanh toán VNPay. |
 | `VNPAY_HASH_SECRET` | Tuỳ chọn | Chuỗi bí mật sandbox | Khoá kiểm tra chữ ký webhook VNPay. |
 | `VNPAY_RETURN_URL` | Tuỳ chọn | `https://<api>.onrender.com/api/v1/webhooks/vnpay/return` | Endpoint Backend nhận callback trả về từ VNPay. |
+| `GEMINI_API_KEY` | Khuyên dùng | API Key Google AI Studio | Khoá gọi Gemini Interactions API (`gemini-4-hydrogen`) và Embedding (`gemini-embedding-001`) cho Travel AI & Hybrid RAG (nếu trống sẽ tự fallback sang ước tính toán học + BM25). |
+| `GEMINI_MODEL` | Không | `gemini-4-hydrogen` | Mô hình Gemini sinh lịch trình và trả lời RAG. |
+| `GEMINI_EMBEDDING_MODEL` | Không | `gemini-embedding-001` | Mô hình tạo vector embedding cho bảng `travel_knowledge_docs`. |
+| `RAG_EMBEDDING_DIM` | Không | `768` | Số chiều vector embedding (`768` tối ưu RAM & độ chính xác). |
+| `RAG_TOP_K` | Không | `6` | Số tài liệu tri thức hàng đầu đưa vào ngữ cảnh RAG. |
 
 #### Frontend (`vexeviet-fe` trên Vercel)
 
 | Ứng dụng | Root Directory | Biến môi trường | Giá trị cần đặt |
 | :--- | :--- | :--- | :--- |
 | Customer Web | `apps/web` | `NEXT_PUBLIC_API_URL` | `https://<ten-service-render>.onrender.com` (không có dấu `/` hay `/api/v1` ở cuối). |
-| Customer Web | `apps/web` | `GEMINI_API_KEY` | Khoá API Google Gemini phục vụ route `/api/analyze-trip`. |
 | Admin Console | `apps/admin` | `NEXT_PUBLIC_API_URL` | `https://<ten-service-render>.onrender.com`. |
 
 ### Quy trình thực thi deploy từ đầu đến cuối
@@ -193,12 +201,12 @@ Trên các nền tảng container miễn phí giới hạn 512 MB RAM và 750 gi
    - Mở mục **Connect -> Node (ioredis)** và sao chép chuỗi kết nối bắt đầu bằng `rediss://`.
 3. **Triển khai Backend bằng Render Blueprint**:
    - Đăng nhập Render Dashboard, chọn **New -> Blueprint** và kết nối tới kho mã nguồn `BenWork17/vexeviet-be`.
-   - Render đọc tệp `render.yaml` và hiển thị biểu mẫu nhập các biến `sync: false`: điền `DATABASE_URL`, `REDIS_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
-   - Bấm **Apply**: container tự động build image, chạy `prisma migrate deploy`, nạp trọn bộ 5.000 người dùng vào TiDB Cloud (khi DB trống) và mở cổng tại `https://<ten-service>.onrender.com`.
-   - Kiểm tra hoạt động qua đường dẫn `https://<ten-service>.onrender.com/health` và `https://<ten-service>.onrender.com/api/v1/routes`.
+   - Render đọc tệp `render.yaml` và hiển thị biểu mẫu nhập các biến `sync: false`: điền `DATABASE_URL`, `REDIS_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, và `GEMINI_API_KEY`.
+   - Bấm **Apply**: container tự động build image, chạy `prisma migrate deploy`, nạp trọn bộ 5.000 người dùng vào TiDB Cloud (chỉ khi DB trống) và mở cổng tại `https://<ten-service>.onrender.com`.
+   - Kiểm tra hoạt động qua đường dẫn `https://<ten-service>.onrender.com/health`, `https://<ten-service>.onrender.com/api/v1/routes` và `https://<ten-service>.onrender.com/api/v1/travel/rag/status`.
    - Để giữ container không chuyển sang trạng thái ngủ sau 15 phút vắng truy cập, tạo lịch gọi `GET` mỗi 14 phút tới `/health` trên dịch vụ miễn phí `cron-job.org`.
 4. **Triển khai hai ứng dụng Frontend trên Vercel**:
-   - Trên Vercel Dashboard, chọn **Add New Project**, chọn kho mã nguồn `BenWork17/vexeviet-fe`, đặt **Root Directory** là `apps/web`, khai báo `NEXT_PUBLIC_API_URL` cùng `GEMINI_API_KEY`, sau đó bấm **Deploy**.
+   - Trên Vercel Dashboard, chọn **Add New Project**, chọn kho mã nguồn `BenWork17/vexeviet-fe`, đặt **Root Directory** là `apps/web`, khai báo `NEXT_PUBLIC_API_URL`, sau đó bấm **Deploy** (không còn cần `GEMINI_API_KEY` ở Frontend vì toàn bộ AI & RAG đã chuyển về Backend).
    - Tiếp tục chọn **Add New Project** lần thứ hai từ cùng kho `BenWork17/vexeviet-fe`, đặt **Root Directory** là `apps/admin`, khai báo `NEXT_PUBLIC_API_URL`, sau đó bấm **Deploy**.
    - Quay lại mục **Environment** của dịch vụ trên Render, cập nhật `WEB_URL` và `FRONTEND_PAYMENT_RESULT_URL` theo tên miền chính thức của dự án `apps/web` vừa được Vercel cấp.
 

@@ -46,6 +46,11 @@ export const services: ServiceConfig[] = [
     prefix: '/search',
   },
   {
+    name: 'route-service-travel',
+    url: config.services.routeOrigin,
+    prefix: '/travel',
+  },
+  {
     name: 'booking-service',
     url: config.services.bookingOrigin,
     prefix: '/bookings',

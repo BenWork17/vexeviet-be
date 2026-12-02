@@ -73,38 +73,56 @@ if [ "${WAIT_FOR_REDIS:-false}" = "true" ] && [ -n "${REDIS_HOST:-}" ]; then
 fi
 
 # -----------------------------------------------------------------------------
-# 2. Fast single-pass DB state probe (kiem tra migration + user count trong 1 lan
-#    ket noi thay vi goi Prisma CLI cham chap moi lan container thuc day)
+# 2. Fast single-pass DB state probe (chay trong /app/packages/database de
+#    resolve dung @prisma/client trong pnpm strict workspace, kiem tra chinh xac
+#    ten migration chua ap dung + so luong users trong 1 ket noi duy nhat)
 # -----------------------------------------------------------------------------
 _need_migrate="false"
 _need_seed="false"
 
 if [ "${RUN_MIGRATIONS:-false}" = "true" ] || [ "${SEED_IF_EMPTY:-false}" = "true" ]; then
-  _probe=$(node -e "
-    const fs = require('fs');
-    const path = require('path');
-    const { PrismaClient } = require('@prisma/client');
-    const migDir = '/app/packages/database/prisma/migrations';
-    const localMigs = fs.existsSync(migDir)
-      ? fs.readdirSync(migDir, { withFileTypes: true }).filter((d) => d.isDirectory()).length
-      : 0;
-    const p = new PrismaClient();
-    (async () => {
-      try {
-        const migRows = await p.\$queryRawUnsafe('SELECT COUNT(*) AS c FROM _prisma_migrations WHERE finished_at IS NOT NULL');
-        const appliedMigs = Number(migRows?.[0]?.c ?? 0);
-        const users = await p.user.count();
-        console.log((appliedMigs < localMigs ? 'MIGRATE_YES' : 'MIGRATE_NO') + ':' + users);
-      } catch {
-        console.log('MIGRATE_YES:-1');
-      } finally {
-        await p.\$disconnect().catch(() => {});
-      }
-    })();
-  " 2>/dev/null | tail -n 1 || echo "MIGRATE_YES:-1")
+  _probe=$(
+    cd /app/packages/database 2>/dev/null && node -e "
+      const fs = require('fs');
+      const { PrismaClient } = require('@prisma/client');
+      const migDir = '/app/packages/database/prisma/migrations';
+      const localMigs = fs.existsSync(migDir)
+        ? fs.readdirSync(migDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+        : [];
+      const p = new PrismaClient();
+      (async () => {
+        try {
+          const migRows = await p.\$queryRawUnsafe(
+            'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL'
+          );
+          const appliedSet = new Set(migRows.map((r) => String(r.migration_name)));
+          const hasPending = localMigs.some((name) => !appliedSet.has(name));
+          let users = -1;
+          try {
+            users = await p.user.count();
+          } catch {
+            users = -1;
+          }
+          console.log((hasPending ? 'MIGRATE_YES' : 'MIGRATE_NO') + ':' + users);
+        } catch {
+          console.log('MIGRATE_YES:-1');
+        } finally {
+          await p.\$disconnect().catch(() => {});
+        }
+      })();
+    " 2>/dev/null | tail -n 1 || true
+  )
+
+  if [ -z "${_probe:-}" ]; then
+    _probe="MIGRATE_YES:-1"
+  fi
 
   _mig_flag=$(echo "$_probe" | cut -d: -f1)
   _user_count=$(echo "$_probe" | cut -d: -f2)
+
+  case "${_user_count:-}" in
+    ''|*[!0-9]*) _user_count="-1" ;;
+  esac
 
   if [ "${RUN_MIGRATIONS:-false}" = "true" ] && [ "$_mig_flag" = "MIGRATE_YES" ]; then
     _need_migrate="true"
@@ -113,10 +131,11 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ] || [ "${SEED_IF_EMPTY:-false}" = "tru
   fi
 
   if [ "${SEED_IF_EMPTY:-false}" = "true" ]; then
-    if [ "$_mig_flag" = "MIGRATE_YES" ] || { [ "${_user_count:-0}" -ge 0 ] && [ "${_user_count:-0}" -lt 10 ]; }; then
-      _need_seed="true"
-    else
+    if [ "$_user_count" -ge 10 ]; then
       log "Bo qua auto-seed (users=${_user_count})."
+    else
+      # Chi can kiem tra lai sau khi migrate xong (khi DB moi hoac chua co bang users)
+      _need_seed="true"
     fi
   fi
 fi
@@ -137,19 +156,31 @@ if [ "$_need_migrate" = "true" ]; then
 fi
 
 if [ "$_need_seed" = "true" ] && [ -f "/app/packages/database/dist/seed-scale-5k.js" ]; then
-  _recheck_users=$(node -e "
-    const { PrismaClient } = require('@prisma/client');
-    const p = new PrismaClient();
-    p.user.count()
-      .then((c) => { console.log(c); return p.\$disconnect(); })
-      .catch(() => { console.log(-1); process.exit(0); });
-  " 2>/dev/null | tail -n 1)
+  _recheck_users=$(
+    cd /app/packages/database 2>/dev/null && node -e "
+      const { PrismaClient } = require('@prisma/client');
+      const p = new PrismaClient();
+      p.user.count()
+        .then((c) => { console.log(c); return p.\$disconnect(); })
+        .catch(() => { console.log(-1); process.exit(0); });
+    " 2>/dev/null | tail -n 1 || true
+  )
 
-  if [ "${_recheck_users:-0}" -ge 0 ] && [ "${_recheck_users:-0}" -lt 10 ]; then
-    log "Database dang trong (users=${_recheck_users}). Bat dau nap bo du lieu 5.000 users..."
-    node /app/packages/database/dist/seed-scale-5k.js
-    log "Nap du lieu 5.000 users hoan tat."
-  fi
+  # Fail-safe tuyet doi: chi seed khi doc duoc so nguyen hop le < 10 (KHONG mac dinh ve 0 khi loi)
+  case "${_recheck_users:-}" in
+    ''|*[!0-9]*)
+      log "CANH BAO: Khong xac minh duoc so luong users ('${_recheck_users:-empty}'). Bo qua auto-seed de bao ve du lieu."
+      ;;
+    *)
+      if [ "$_recheck_users" -lt 10 ]; then
+        log "Database dang trong (users=${_recheck_users}). Bat dau nap bo du lieu 5.000 users..."
+        node /app/packages/database/dist/seed-scale-5k.js
+        log "Nap du lieu 5.000 users hoan tat."
+      else
+        log "Bo qua auto-seed sau migrate (users=${_recheck_users})."
+      fi
+      ;;
+  esac
 fi
 
 log "Chay lenh: $*"

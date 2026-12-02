@@ -54,6 +54,15 @@ const envSchema = z
     BOOKING_SERVICE_INTERNAL_API_KEY: z.string().default(''),
     CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:8081,http://localhost:8082'),
     DEBUG_SQL: z.string().optional(),
+
+    // AI Travel Assistant & RAG (Gemini)
+    GEMINI_API_KEY: z.string().optional().default(''),
+    GEMINI_MODEL: z.string().trim().min(1).default('gemini-4-hydrogen'),
+    GEMINI_EMBEDDING_MODEL: z.string().trim().min(1).default('gemini-embedding-001'),
+    RAG_EMBEDDING_DIM: z.coerce.number().int().min(128).max(3072).default(768),
+    RAG_TOP_K: z.coerce.number().int().min(1).max(12).default(6),
+    AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(3000).max(28000).default(25000),
+    AI_CACHE_TTL_SECONDS: z.coerce.number().int().min(60).default(21600),
   })
   .superRefine((val, ctx) => {
     if (val.NODE_ENV === 'production') {
@@ -119,6 +128,15 @@ export const config = {
     refreshExpiry: env.JWT_REFRESH_EXPIRY,
   },
   corsOrigins: env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+  ai: {
+    geminiApiKey: env.GEMINI_API_KEY,
+    geminiModel: env.GEMINI_MODEL,
+    embeddingModel: env.GEMINI_EMBEDDING_MODEL,
+    ragEmbeddingDim: env.RAG_EMBEDDING_DIM,
+    ragTopK: env.RAG_TOP_K,
+    timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+    cacheTtlSeconds: env.AI_CACHE_TTL_SECONDS,
+  },
 } as const;
 
 export type ValidatedEnv = typeof env;

@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { getRequestId } from '@vexeviet/common';
 
 export interface RateLimitStore {
   [key: string]: {
@@ -55,6 +56,16 @@ export const rateLimitConfigs: Record<string, RateLimitConfig> = {
     windowMs: 60000, // 1 minute
     message: 'Too many OTP requests.',
   },
+  '/api/v1/travel/analyze': {
+    maxRequests: 10,
+    windowMs: 60000, // 1 minute
+    message: 'Bạn đã gửi quá nhiều yêu cầu phân tích lộ trình AI. Vui lòng thử lại sau ít phút.',
+  },
+  '/api/v1/travel/rag/ask': {
+    maxRequests: 15,
+    windowMs: 60000, // 1 minute
+    message: 'Bạn đã hỏi Trợ lý Du lịch AI quá nhanh. Vui lòng chờ một lát rồi thử lại.',
+  },
 };
 
 export const rateLimiter = (
@@ -98,6 +109,7 @@ export const rateLimiter = (
           message,
           retryAfter: Math.ceil((store[storeKey].resetTime - now) / 1000),
         },
+        requestId: getRequestId(),
       });
       return;
     }

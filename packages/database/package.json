@@ -12,6 +12,9 @@
     "lint": "eslint src --ext .ts",
     "prisma:generate": "dotenv -e ../../.env -- prisma generate",
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev",
+    "prisma:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
+    "prisma:status": "dotenv -e ../../.env -- prisma migrate status",
+    "prisma:push": "dotenv -e ../../.env -- prisma db push",
     "prisma:studio": "dotenv -e ../../.env -- prisma studio",
     "prisma:seed": "dotenv -e ../../.env -- ts-node prisma/seed.ts"
   },

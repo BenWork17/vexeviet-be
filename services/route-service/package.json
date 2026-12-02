@@ -10,9 +10,12 @@
     "start": "node dist/index.js",
     "clean": "node -e \"for(const p of [\"dist\"])require('fs').rmSync(p,{recursive:true,force:true})\"",
     "type-check": "tsc --noEmit",
-    "lint": "eslint src --ext .ts"
+    "lint": "eslint src --ext .ts",
+    "test": "tsx --test src/travel/rag/rag.retriever.test.ts src/travel/travel-ai.service.test.ts",
+    "rag:index": "dotenv -e ../../.env -- tsx src/travel/rag/reindex-cli.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "@vexeviet/common": "workspace:*",
     "@vexeviet/config": "workspace:*",
     "@vexeviet/database": "workspace:*",

@@ -666,6 +666,16 @@ async function main(): Promise<void> {
     `📦 Loaded Cloudinary media manifest (${manifest.operators.length} operators on cloud "${manifest.cloudName}")\n`
   );
 
+  // Safety guard: never wipe an existing non-empty database unless explicitly forced
+  const existingUsers = await prisma.user.count();
+  if (existingUsers >= 10 && process.env.FORCE_RESEED !== 'true') {
+    console.warn(
+      `⚠️  Database already has ${existingUsers.toLocaleString('en-US')} users. Skipping destructive reseed to protect live data.`
+    );
+    console.warn('   Set FORCE_RESEED=true if you intentionally want to wipe and reseed.');
+    return;
+  }
+
   // 1. Clean existing data in FK-safe order
   console.log('🗑️  Step 1: Cleaning existing tables...');
   await prisma.transaction.deleteMany();

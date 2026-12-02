@@ -4,6 +4,7 @@ import { authAndUserPaths } from './auth-users.openapi';
 import { routePaths } from './routes.openapi';
 import { bookingAndSeatPaths } from './bookings-seats.openapi';
 import { paymentPaths } from './payments.openapi';
+import { travelPaths } from './travel.openapi';
 
 const options: swaggerJsdoc.Options = {
   definition: {
@@ -35,6 +36,7 @@ const options: swaggerJsdoc.Options = {
       { name: 'Bus Templates', description: 'Bus layout templates' },
       { name: 'Routes', description: 'Route management' },
       { name: 'Search', description: 'Route search' },
+      { name: 'Travel AI', description: 'AI-assisted multi-day travel itinerary planner' },
       { name: 'Seats', description: 'Seat availability & holding' },
       { name: 'Bookings', description: 'Booking lifecycle management' },
       { name: 'Payments', description: 'Payment processing & reconciliation' },
@@ -56,6 +58,7 @@ const options: swaggerJsdoc.Options = {
       ...routePaths,
       ...bookingAndSeatPaths,
       ...paymentPaths,
+      ...travelPaths,
     },
   },
   apis: [],

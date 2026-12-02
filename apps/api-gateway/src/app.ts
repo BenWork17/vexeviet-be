@@ -33,10 +33,13 @@ export function createGatewayApp(): Express {
   app.use(createCorrelationMiddleware('api-gateway'));
   app.use(createHttpLogger('api-gateway'));
 
-  const authRateLimiter = rateLimiter(100, 60000);
+  const endpointRateLimiter = rateLimiter(100, 60000);
   app.use((req, res, next) => {
-    if (req.path === `${API_PREFIX}/auth` || req.path.startsWith(`${API_PREFIX}/auth/`)) {
-      authRateLimiter(req, res, next);
+    const isAuthPath = req.path === `${API_PREFIX}/auth` || req.path.startsWith(`${API_PREFIX}/auth/`);
+    const isTravelAiPath =
+      req.path === `${API_PREFIX}/travel/analyze` || req.path.startsWith(`${API_PREFIX}/travel/`);
+    if (isAuthPath || isTravelAiPath) {
+      endpointRateLimiter(req, res, next);
       return;
     }
     next();

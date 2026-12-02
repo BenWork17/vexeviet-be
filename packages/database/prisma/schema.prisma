@@ -585,3 +585,28 @@ model OperatorReview {
   @@index([routeId])
   @@map("operator_reviews")
 }
+
+// =====================================================
+// TRAVEL RAG KNOWLEDGE BASE (Vector + Lexical Retrieval)
+// =====================================================
+
+model TravelKnowledgeDoc {
+  id             String   @id @default(uuid())
+  slug           String   @unique @db.VarChar(120)
+  city           String   @db.VarChar(80)
+  category       String   @db.VarChar(40) // landmark | food | culture | nature | transport | tips
+  title          String   @db.VarChar(200)
+  content        String   @db.Text
+  tags           Json?    // string[]
+  metadata       Json?    // { placeId?, bestTime?, hours?, estimatedCostVnd?, region? }
+  contentHash    String   @db.VarChar(64)
+  embeddingModel String?  @db.VarChar(80)
+  embedding      Json?    // number[] (L2-normalized 768-dim vector)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([city, isActive])
+  @@index([category, isActive])
+  @@map("travel_knowledge_docs")
+}
