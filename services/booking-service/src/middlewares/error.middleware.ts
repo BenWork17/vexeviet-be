@@ -17,6 +17,7 @@ export {
   UnauthorizedError,
   ForbiddenError,
   ConflictError,
+  GoneError,
   notFoundHandler,
 };
 

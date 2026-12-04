@@ -11,7 +11,7 @@
     "clean": "node -e \"for(const p of [\"dist\"])require('fs').rmSync(p,{recursive:true,force:true})\"",
     "type-check": "tsc --noEmit",
     "lint": "eslint src --ext .ts",
-    "test": "tsx --test src/travel/rag/rag.retriever.test.ts src/travel/travel-ai.service.test.ts",
+    "test": "tsx --test src/services/route-helpers.test.ts src/travel/rag/rag.retriever.test.ts src/travel/travel-ai.service.test.ts",
     "rag:index": "dotenv -e ../../.env -- tsx src/travel/rag/reindex-cli.ts"
   },
   "dependencies": {

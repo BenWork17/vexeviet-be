@@ -26,6 +26,25 @@ export const refundSchema = z.object({
   reason: z.string().min(1).max(500),
 });
 
+export const vietqrWebhookSchema = z
+  .object({
+    transferContent: z.string().trim().max(500).optional(),
+    description: z.string().trim().max(500).optional(),
+    bookingCode: z.string().trim().max(30).optional(),
+    paymentId: z.string().uuid('Invalid paymentId').optional(),
+    amount: z.coerce.number().positive('amount must be positive'),
+    providerTxnId: z.string().trim().max(100).optional(),
+    bankCode: z.string().trim().max(20).optional(),
+    bankTranNo: z.string().trim().max(50).optional(),
+  })
+  .refine(
+    (val) => Boolean(val.paymentId || val.bookingCode || val.transferContent || val.description),
+    {
+      message: 'One of paymentId, bookingCode, transferContent, or description is required',
+      path: ['transferContent'],
+    }
+  );
+
 export const PAYMENT_STATUSES = [
   'PENDING',
   'PROCESSING',
@@ -258,4 +277,28 @@ export const validateAdminPaymentReconciliation = (
   }
   req.query = result.data as unknown as Request['query'];
   next();
+};
+
+export const validateVietQRWebhook = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void => {
+  try {
+    req.body = vietqrWebhookSchema.parse(req.body);
+    next();
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      res.status(400).json({
+        success: false,
+        error: error.errors[0]?.message || 'Validation failed',
+        details: error.errors.map((e) => ({
+          field: e.path.join('.'),
+          message: e.message,
+        })),
+      });
+      return;
+    }
+    next(error);
+  }
 };

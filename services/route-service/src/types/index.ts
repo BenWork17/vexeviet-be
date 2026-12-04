@@ -91,6 +91,35 @@ export interface AdminRouteQuery {
   includeDeleted?: boolean;
 }
 
+/** Query accepted by `GET /routes/my/routes` (Operator Console). */
+export interface OperatorRouteQuery {
+  status?: RouteStatus;
+  q?: string;
+  page?: number;
+  limit?: number;
+}
+
+/** Query accepted by `GET /routes/min-prices` (Date Price Strip). */
+export interface MinPricesQuery {
+  origin: string;
+  destination: string;
+  date?: string;
+  days?: number;
+}
+
+export interface MinPriceDay {
+  date: string;
+  minPrice: number | null;
+  routeCount: number;
+}
+
+export interface MinPricesResponse {
+  origin: string;
+  destination: string;
+  centerDate: string;
+  days: MinPriceDay[];
+}
+
 /** Contract Shape 3 — AdminRoute. `totalSeats`/`availableSeats` are `null` when seat data is unknown. */
 export interface AdminRoute {
   id: string;
@@ -101,6 +130,7 @@ export interface AdminRoute {
   destination: string;
   departureTime: Date;
   busType: BusType;
+  licensePlate: string | null;
   totalSeats: number | null;
   availableSeats: number | null;
   price: number;

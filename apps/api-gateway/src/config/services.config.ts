@@ -67,6 +67,11 @@ export const services: ServiceConfig[] = [
     prefix: '/reviews',
   },
   {
+    name: 'booking-service-vouchers',
+    url: config.services.bookingOrigin,
+    prefix: '/vouchers',
+  },
+  {
     name: 'payment-service',
     url: config.services.paymentOrigin,
     prefix: '/payments',

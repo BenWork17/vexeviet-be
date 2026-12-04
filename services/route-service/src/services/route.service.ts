@@ -11,6 +11,12 @@ import {
 } from '@vexeviet/database';
 import { RouteRepository } from '../repositories/route.repository';
 import { RouteAdminService } from './route-admin.service';
+import { cacheService } from './cache.service';
+import {
+  aggregateMinPricesByDate,
+  buildMinPriceWindow,
+  normalizeRoutePolicies,
+} from './route-helpers';
 import {
   CreateRouteRequest,
   UpdateRouteRequest,
@@ -18,7 +24,10 @@ import {
   AdminRouteQuery,
   AdminRoute,
   AdminOperator,
+  MinPricesQuery,
+  MinPricesResponse,
   OperatorRoute,
+  OperatorRouteQuery,
   PaginatedResponse,
   TokenPayload,
 } from '../types';
@@ -173,6 +182,7 @@ export class RouteService {
 
     return {
       ...route,
+      policies: normalizeRoutePolicies(route.policies),
       operator: {
         ...route.operator,
         rating,
@@ -182,6 +192,35 @@ export class RouteService {
       actualTotalSeats,
       availableSeats,
     };
+  }
+
+  async getMinPrices(query: MinPricesQuery): Promise<MinPricesResponse> {
+    const origin = query.origin.trim();
+    const destination = query.destination.trim();
+    const window = buildMinPriceWindow(query.date, query.days);
+
+    const cacheKey = `routes:min-prices:${origin.toLowerCase()}:${destination.toLowerCase()}:${window.centerDate}:${window.dates.length}`;
+    const cached = await cacheService.get<MinPricesResponse>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const rows = await this.routeRepo.findPricesInDateWindow({
+      origin,
+      destination,
+      startUtc: window.startUtc,
+      endExclusiveUtc: window.endExclusiveUtc,
+    });
+
+    const response: MinPricesResponse = {
+      origin,
+      destination,
+      centerDate: window.centerDate,
+      days: aggregateMinPricesByDate(window.dates, rows),
+    };
+
+    void cacheService.set(cacheKey, response, 60);
+    return response;
   }
 
   private departureDateOf(departureTime: Date): Date {
@@ -328,10 +367,9 @@ export class RouteService {
 
   async findByOperator(
     operatorId: string,
-    page = 1,
-    limit = 20
+    query: OperatorRouteQuery = {}
   ): Promise<PaginatedResponse<OperatorRoute>> {
-    return this.adminService.findByOperator(operatorId, page, limit);
+    return this.adminService.findByOperator(operatorId, query);
   }
 
   async findAdminRoutes(query: AdminRouteQuery): Promise<PaginatedResponse<AdminRoute>> {

@@ -110,7 +110,7 @@ export class PaymentRepository {
   async updateStatus(
     id: string,
     status: PaymentStatus,
-    additionalData?: { paidAt?: Date; paymentUrl?: string },
+    additionalData?: { paidAt?: Date; paymentUrl?: string; providerData?: Prisma.InputJsonValue },
     tx?: Prisma.TransactionClient
   ): Promise<Payment> {
     const client = tx || prisma;
@@ -119,6 +119,56 @@ export class PaymentRepository {
       data: {
         status,
         ...additionalData,
+      },
+    });
+  }
+
+  async findBookingCode(bookingId: string): Promise<string | null> {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { bookingCode: true },
+    });
+    return booking ? booking.bookingCode : null;
+  }
+
+  async findLatestBankTransferByBookingCode(
+    bookingCode: string
+  ): Promise<(Payment & { booking: { id: string; bookingCode: string } }) | null> {
+    const pending = await prisma.payment.findFirst({
+      where: {
+        method: 'BANK_TRANSFER',
+        status: PaymentStatus.PENDING,
+        booking: { bookingCode },
+      },
+      include: {
+        booking: { select: { id: true, bookingCode: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (pending) {
+      return pending;
+    }
+
+    return prisma.payment.findFirst({
+      where: {
+        method: 'BANK_TRANSFER',
+        booking: { bookingCode },
+      },
+      include: {
+        booking: { select: { id: true, bookingCode: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async findByIdWithBookingCode(
+    id: string
+  ): Promise<(Payment & { booking: { id: string; bookingCode: string } }) | null> {
+    return prisma.payment.findUnique({
+      where: { id },
+      include: {
+        booking: { select: { id: true, bookingCode: true } },
       },
     });
   }

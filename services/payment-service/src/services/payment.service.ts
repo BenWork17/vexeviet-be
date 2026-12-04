@@ -15,12 +15,20 @@ import {
   AdminPaymentSummary,
   BookingResyncResponse,
   Pagination,
+  VietQRConfirmationResult,
+  VietQRPayload,
+  VietQRWebhookPayload,
   ReconciliationRow,
   TokenPayload,
 } from '../types';
 import { paymentRepository, BookingOwnerRow } from '../repositories/payment.repository';
 import { transactionRepository } from '../repositories/transaction.repository';
 import { vnpayService } from './vnpay.service';
+import {
+  buildVietQRPayload,
+  extractVietQRFromProviderData,
+  vietqrService,
+} from './vietqr.service';
 import { classifyMismatch, paymentAdminService } from './payment-admin.service';
 import { generateTransactionRef } from '../utils/signature';
 import { getIdempotencyRecord, setIdempotencyRecord } from '../utils/idempotency';
@@ -73,6 +81,8 @@ export class PaymentService {
     });
 
     let paymentUrl: string;
+    let vietqr: VietQRPayload | undefined;
+    let providerData: Prisma.InputJsonValue | undefined;
 
     switch (data.method) {
       case PaymentMethod.VNPAY:
@@ -96,9 +106,18 @@ export class PaymentService {
           'NOT_IMPLEMENTED'
         );
 
-      case PaymentMethod.BANK_TRANSFER:
-        paymentUrl = `/payment/bank-transfer/${payment.id}`;
+      case PaymentMethod.BANK_TRANSFER: {
+        const bookingCode =
+          (await paymentRepository.findBookingCode(data.bookingId)) || transactionRef;
+        vietqr = buildVietQRPayload({
+          amount: data.amount,
+          bookingCode,
+          expiresAt: expiredAt,
+        });
+        paymentUrl = `/booking/payment/vietqr?paymentId=${payment.id}&bookingId=${data.bookingId}`;
+        providerData = { vietqr } as unknown as Prisma.InputJsonValue;
         break;
+      }
 
       case PaymentMethod.CASH:
         paymentUrl = '';
@@ -110,6 +129,7 @@ export class PaymentService {
 
     await paymentRepository.updateStatus(payment.id, PaymentStatus.PENDING, {
       paymentUrl,
+      ...(providerData ? { providerData } : {}),
     });
 
     const response: PaymentResponse = {
@@ -117,6 +137,7 @@ export class PaymentService {
       paymentUrl,
       transactionId: transactionRef,
       expiredAt,
+      ...(vietqr ? { vietqr } : {}),
     };
 
     if (idempotencyKey) {
@@ -130,6 +151,11 @@ export class PaymentService {
     const payment = await paymentRepository.findById(paymentId);
     if (!payment) return null;
 
+    const vietqr =
+      payment.method === PaymentMethod.BANK_TRANSFER
+        ? extractVietQRFromProviderData(payment.providerData)
+        : undefined;
+
     return {
       id: payment.id,
       bookingId: payment.bookingId,
@@ -138,6 +164,7 @@ export class PaymentService {
       status: payment.status,
       transactionId: payment.transactionRef,
       paymentUrl: payment.paymentUrl,
+      ...(vietqr ? { vietqr } : {}),
       paidAt: payment.paidAt,
       expiredAt: payment.expiredAt,
       createdAt: payment.createdAt,
@@ -164,18 +191,36 @@ export class PaymentService {
   async getPaymentsByBooking(bookingId: string): Promise<PaymentDTO[]> {
     const payments = await paymentRepository.findByBookingId(bookingId);
 
-    return payments.map((payment) => ({
-      id: payment.id,
-      bookingId: payment.bookingId,
-      amount: payment.amount.toNumber(),
-      method: payment.method,
-      status: payment.status,
-      transactionId: payment.transactionRef,
-      paymentUrl: payment.paymentUrl,
-      paidAt: payment.paidAt,
-      expiredAt: payment.expiredAt,
-      createdAt: payment.createdAt,
-    }));
+    return payments.map((payment) => {
+      const vietqr =
+        payment.method === PaymentMethod.BANK_TRANSFER
+          ? extractVietQRFromProviderData(payment.providerData)
+          : undefined;
+      return {
+        id: payment.id,
+        bookingId: payment.bookingId,
+        amount: payment.amount.toNumber(),
+        method: payment.method,
+        status: payment.status,
+        transactionId: payment.transactionRef,
+        paymentUrl: payment.paymentUrl,
+        ...(vietqr ? { vietqr } : {}),
+        paidAt: payment.paidAt,
+        expiredAt: payment.expiredAt,
+        createdAt: payment.createdAt,
+      };
+    });
+  }
+
+  async handleVietQRWebhook(payload: VietQRWebhookPayload): Promise<VietQRConfirmationResult> {
+    return vietqrService.handleWebhook(payload);
+  }
+
+  async confirmVietQRSandbox(
+    paymentId: string,
+    actor: TokenPayload
+  ): Promise<VietQRConfirmationResult> {
+    return vietqrService.confirmSandbox(paymentId, actor);
   }
 
   async processRefund(data: RefundRequest, actor: TokenPayload): Promise<RefundResponse> {

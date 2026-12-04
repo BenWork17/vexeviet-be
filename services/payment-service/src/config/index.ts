@@ -20,6 +20,17 @@ export const paymentConfig = {
   idempotency: {
     ttlSeconds: 24 * 60 * 60,
   },
+
+  vietqr: {
+    bankId: config.vietqr.bankId,
+    bankCode: config.vietqr.bankCode,
+    bankName: config.vietqr.bankName,
+    accountNo: config.vietqr.accountNo,
+    accountName: config.vietqr.accountName,
+    template: config.vietqr.template,
+    webhookSecret: config.vietqr.webhookSecret,
+    sandboxConfirmEnabled: config.vietqr.sandboxConfirmEnabled,
+  },
 };
 
 export const vnpayConfig: VNPayConfig = {

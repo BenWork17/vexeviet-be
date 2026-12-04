@@ -8,6 +8,7 @@ import {
   validateAdminPaymentSummary,
   validateAdminPaymentReconciliation,
   validateResyncBooking,
+  validateVietQRWebhook,
 } from '../validators/payment.validator';
 
 const router: IRouter = Router();
@@ -80,12 +81,21 @@ router.post(
   handler(paymentController.resyncPaymentBooking)
 );
 
+// --- VietQR bank transfer webhook (public, HMAC/secret verified — MUST precede `/:paymentId`) ---
+router.post('/vietqr/webhook', validateVietQRWebhook, handler(paymentController.vietqrWebhook));
+
 // --- Public-ish authenticated reads ---
 router.get('/status', authMiddleware, handler(paymentController.getPaymentStatusByTransactionRef));
 
 router.get('/booking/:bookingId', authMiddleware, handler(paymentController.getPaymentsByBooking));
 
 // --- Parameterised: must stay last of the GETs ---
+router.post(
+  '/:paymentId/confirm-vietqr',
+  authMiddleware,
+  handler(paymentController.confirmVietQR)
+);
+
 router.post('/:paymentId/cancel', authMiddleware, handler(paymentController.cancelPayment));
 
 router.post(

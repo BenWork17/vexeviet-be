@@ -11,7 +11,7 @@
     "clean": "node -e \"for(const p of [\"dist\"])require('fs').rmSync(p,{recursive:true,force:true})\"",
     "type-check": "tsc --noEmit",
     "lint": "eslint src --ext .ts",
-    "test": "tsx --test src/services/booking-sync.service.test.ts"
+    "test": "tsx --test src/services/booking-sync.service.test.ts src/services/vietqr.service.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.7.0",

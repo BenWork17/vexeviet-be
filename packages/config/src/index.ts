@@ -63,6 +63,20 @@ const envSchema = z
     RAG_TOP_K: z.coerce.number().int().min(1).max(12).default(6),
     AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(3000).max(28000).default(25000),
     AI_CACHE_TTL_SECONDS: z.coerce.number().int().min(60).default(21600),
+
+    // Trip Safety Share (HMAC-SHA256 stateless token)
+    TRIP_SHARE_SECRET: z.string().optional().default(''),
+    TRIP_SHARE_DEFAULT_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
+
+    // VietQR / NAPAS Bank Transfer
+    VIETQR_BANK_ID: z.string().trim().min(1).default('970422'),
+    VIETQR_BANK_CODE: z.string().trim().min(1).default('MB'),
+    VIETQR_BANK_NAME: z.string().trim().min(1).default('Ngân hàng Quân đội (MB Bank)'),
+    VIETQR_ACCOUNT_NO: z.string().trim().min(1).default('0386868686'),
+    VIETQR_ACCOUNT_NAME: z.string().trim().min(1).default('CONG TY CO PHAN VEXEVIET'),
+    VIETQR_TEMPLATE: z.string().trim().min(1).default('compact2'),
+    VIETQR_WEBHOOK_SECRET: z.string().optional().default(''),
+    VIETQR_SANDBOX_CONFIRM_ENABLED: z.enum(['true', 'false']).optional(),
   })
   .superRefine((val, ctx) => {
     if (val.NODE_ENV === 'production') {
@@ -136,6 +150,23 @@ export const config = {
     ragTopK: env.RAG_TOP_K,
     timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
     cacheTtlSeconds: env.AI_CACHE_TTL_SECONDS,
+  },
+  tripShare: {
+    secret: env.TRIP_SHARE_SECRET,
+    defaultTtlHours: env.TRIP_SHARE_DEFAULT_TTL_HOURS,
+  },
+  vietqr: {
+    bankId: env.VIETQR_BANK_ID,
+    bankCode: env.VIETQR_BANK_CODE,
+    bankName: env.VIETQR_BANK_NAME,
+    accountNo: env.VIETQR_ACCOUNT_NO,
+    accountName: env.VIETQR_ACCOUNT_NAME,
+    template: env.VIETQR_TEMPLATE,
+    webhookSecret: env.VIETQR_WEBHOOK_SECRET,
+    sandboxConfirmEnabled:
+      env.VIETQR_SANDBOX_CONFIRM_ENABLED !== undefined
+        ? env.VIETQR_SANDBOX_CONFIRM_ENABLED === 'true'
+        : env.NODE_ENV !== 'production',
   },
 } as const;
 

@@ -86,4 +86,39 @@ export const validateSeatsSchema = z.object({
   seats: z.array(z.string().trim().min(1)).min(1, 'seats array must not be empty'),
 });
 
+export const validateVoucherSchema = z.object({
+  code: z.string({ required_error: 'code is required' }).trim().min(1, 'code is required').max(50),
+  subtotal: z
+    .number({ required_error: 'subtotal is required', invalid_type_error: 'subtotal must be a number' })
+    .min(0, 'subtotal must be non-negative'),
+  routeId: z.string().uuid('routeId must be a valid UUID').optional(),
+  operatorId: z.string().uuid('operatorId must be a valid UUID').optional(),
+});
+
+export const bookingLookupQuerySchema = z
+  .object({
+    code: z.string().trim().min(3, 'code must be at least 3 characters').max(20).optional(),
+    phone: z.string().trim().min(4, 'phone must be at least 4 characters').max(25).optional(),
+    email: z.string().trim().email('email must be a valid email address').optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (!val.code && !val.phone && !val.email) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['code'],
+        message: 'Cần cung cấp ít nhất một trong các thông tin: mã vé (code), số điện thoại (phone) hoặc email',
+      });
+    }
+    if (!val.code && val.phone) {
+      const digits = val.phone.replace(/\D+/g, '');
+      if (digits.length < 8) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['phone'],
+          message: 'Số điện thoại tra cứu cần ít nhất 8 chữ số khi không kèm mã vé',
+        });
+      }
+    }
+  });
+
 export { validateBody, validateQuery };

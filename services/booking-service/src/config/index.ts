@@ -11,6 +11,10 @@ export const config = {
     accessTokenExpiry: sharedConfig.jwt.accessExpiry,
     refreshTokenExpiry: sharedConfig.jwt.refreshExpiry,
   },
+  tripShare: {
+    secret: sharedConfig.tripShare.secret,
+    defaultTtlHours: sharedConfig.tripShare.defaultTtlHours,
+  },
   database: {
     url: sharedConfig.database.url,
   },

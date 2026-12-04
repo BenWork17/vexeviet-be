@@ -17,7 +17,13 @@ export function createPaymentApp(): Express {
   app.use(cors());
   app.use(createCorrelationMiddleware('payment-service'));
   app.use(createHttpLogger('payment-service'));
-  app.use(express.json());
+  app.use(
+    express.json({
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+      },
+    })
+  );
   app.use(express.urlencoded({ extended: true }));
 
   app.get('/health', (_req, res) => {

@@ -16,6 +16,7 @@ export interface AdminRouteRow {
   destination: string;
   departureTime: Date;
   busType: Route['busType'];
+  licensePlate: string | null;
   price: Prisma.Decimal;
   status: Route['status'];
   busTemplateId: string | null;
@@ -36,6 +37,7 @@ const ROUTE_PAGE_SELECT = {
   destination: true,
   departureTime: true,
   busType: true,
+  licensePlate: true,
   price: true,
   status: true,
   busTemplateId: true,
@@ -134,12 +136,12 @@ export class RouteRepository {
    * `countOperatorRoutes` below cannot disagree with the page.
    */
   async findOperatorPage(
-    operatorId: string,
+    where: Prisma.RouteWhereInput,
     skip: number,
     take: number
   ): Promise<AdminRouteRow[]> {
     return prisma.route.findMany({
-      where: { operatorId, status: { not: RouteStatus.DELETED } },
+      where,
       select: ROUTE_PAGE_SELECT,
       skip,
       take,
@@ -148,9 +150,31 @@ export class RouteRepository {
   }
 
   /** Count for `findOperatorPage` — same predicate, so `total` matches the page. */
-  async countOperatorRoutes(operatorId: string): Promise<number> {
-    return prisma.route.count({
-      where: { operatorId, status: { not: RouteStatus.DELETED } },
+  async countOperatorRoutes(where: Prisma.RouteWhereInput): Promise<number> {
+    return prisma.route.count({ where });
+  }
+
+  /** Fetch active route departure times and prices in a date window for min-price strip. */
+  async findPricesInDateWindow(params: {
+    origin: string;
+    destination: string;
+    startUtc: Date;
+    endExclusiveUtc: Date;
+  }): Promise<Array<{ departureTime: Date; price: Prisma.Decimal }>> {
+    return prisma.route.findMany({
+      where: {
+        status: RouteStatus.ACTIVE,
+        origin: { contains: params.origin },
+        destination: { contains: params.destination },
+        departureTime: {
+          gte: params.startUtc,
+          lt: params.endExclusiveUtc,
+        },
+      },
+      select: {
+        departureTime: true,
+        price: true,
+      },
     });
   }
 

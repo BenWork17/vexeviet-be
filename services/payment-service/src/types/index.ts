@@ -26,11 +26,45 @@ export interface CreatePaymentRequest {
   bankCode?: string;
 }
 
+export interface VietQRPayload {
+  vietqrUrl: string;
+  bankId: string;
+  bankCode: string;
+  bankName: string;
+  accountNo: string;
+  accountName: string;
+  amount: number;
+  transferContent: string;
+  expiresAt: string;
+}
+
+export interface VietQRWebhookPayload {
+  transferContent?: string;
+  description?: string;
+  bookingCode?: string;
+  paymentId?: string;
+  amount: number;
+  providerTxnId?: string;
+  bankCode?: string;
+  bankTranNo?: string;
+}
+
+export interface VietQRConfirmationResult {
+  paymentId: string;
+  bookingId: string;
+  bookingCode: string;
+  status: PaymentStatus;
+  bookingSynced: boolean;
+  alreadyProcessed?: boolean;
+  paidAt: string;
+}
+
 export interface PaymentResponse {
   paymentId: string;
   paymentUrl: string;
   transactionId: string;
   expiredAt: Date;
+  vietqr?: VietQRPayload;
 }
 
 export interface VNPayConfig {
@@ -111,6 +145,7 @@ export interface PaymentDTO {
   status: PaymentStatus;
   transactionId: string | null;
   paymentUrl: string | null;
+  vietqr?: VietQRPayload;
   paidAt: Date | null;
   expiredAt: Date | null;
   createdAt: Date;

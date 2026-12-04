@@ -32,18 +32,24 @@ export function parseDateEnd(value: string): Date {
 }
 
 export function calculateBookingPrice(
-  ticketPrice: number,
+  ticketPriceOrSeatPrices: number | number[],
   seatCount: number,
-  addons?: CreateBookingRequest['addons']
+  addons?: CreateBookingRequest['addons'],
+  discountAmount = 0
 ): PriceBreakdown {
-  const tickets = ticketPrice * seatCount;
-  const insurance = addons?.insurance ? 50000 * seatCount : 0;
-  const meal = addons?.meal ? 30000 * seatCount : 0;
+  const effectiveSeatCount = Array.isArray(ticketPriceOrSeatPrices)
+    ? ticketPriceOrSeatPrices.length
+    : seatCount;
+  const tickets = Array.isArray(ticketPriceOrSeatPrices)
+    ? ticketPriceOrSeatPrices.reduce((sum, price) => sum + Math.max(0, price), 0)
+    : ticketPriceOrSeatPrices * seatCount;
+  const insurance = addons?.insurance ? 50000 * effectiveSeatCount : 0;
+  const meal = addons?.meal ? 30000 * effectiveSeatCount : 0;
   const extraLuggage = addons?.extraLuggage ? 100000 : 0;
 
   const subtotal = tickets + insurance + meal + extraLuggage;
   const serviceFee = Math.round(subtotal * (config.booking.serviceFeePercent / 100));
-  const discount = 0;
+  const discount = Math.min(Math.max(0, Math.round(discountAmount)), subtotal + serviceFee);
 
   return {
     tickets,
@@ -52,7 +58,7 @@ export function calculateBookingPrice(
     extraLuggage: extraLuggage || undefined,
     serviceFee,
     discount: discount || undefined,
-    total: subtotal + serviceFee - discount,
+    total: Math.max(0, subtotal + serviceFee - discount),
   };
 }
 
@@ -62,12 +68,29 @@ export function formatBookingResponse(booking: any): CreateBookingResponse {
     ? `${booking.route.operator.firstName} ${booking.route.operator.lastName}`.trim()
     : '';
 
+  const routeId = booking.route?.id || booking.routeId || '';
+  const departureDate = booking.departureDate
+    ? formatUtcDateOnly(
+        booking.departureDate instanceof Date
+          ? booking.departureDate
+          : new Date(booking.departureDate)
+      )
+    : undefined;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const seatNumbers = booking.seats?.map((s: any) => s.seatNumber).filter(Boolean) || [];
+  const passengerSeats =
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    booking.passengers?.map((p: any) => p.seatNumber).filter(Boolean) || [];
+
   return {
+    id: booking.id,
     bookingId: booking.id,
     bookingCode: booking.bookingCode,
+    routeId,
+    departureDate,
     status: booking.status,
     route: {
-      id: booking.route?.id || booking.routeId,
+      id: routeId,
       name: booking.route?.name || '',
       origin: booking.route?.origin || '',
       destination: booking.route?.destination || '',
@@ -78,6 +101,8 @@ export function formatBookingResponse(booking: any): CreateBookingResponse {
       duration: booking.route?.duration || 0,
       busType: booking.route?.busType || 'STANDARD',
       licensePlate: booking.route?.licensePlate ?? null,
+      pickupPoints: booking.route?.pickupPoints ?? null,
+      dropoffPoints: booking.route?.dropoffPoints ?? null,
       operatorId: booking.route?.operatorId || booking.route?.operator?.id,
       operatorName,
       operator: booking.route?.operator
@@ -98,8 +123,7 @@ export function formatBookingResponse(booking: any): CreateBookingResponse {
       idNumber: p.idNumber,
       dateOfBirth: p.dateOfBirth?.toISOString(),
     })) || [],
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    seats: booking.seats?.map((s: any) => s.seatNumber) || [],
+    seats: seatNumbers.length > 0 ? seatNumbers : passengerSeats,
     totalPrice: {
       amount: Number(booking.totalPrice),
       currency: 'VND',
@@ -111,6 +135,7 @@ export function formatBookingResponse(booking: any): CreateBookingResponse {
         total: Number(booking.totalPrice),
       },
     },
+    promoCode: booking.promoCode ?? undefined,
     paymentDeadline: booking.paymentDeadline.toISOString(),
     createdAt: booking.createdAt.toISOString(),
   };
@@ -135,9 +160,20 @@ export function formatCreateBookingResponse(
     ? `${route.operator.firstName} ${route.operator.lastName}`.trim()
     : 'Unknown Operator';
 
+  const departureDate = booking.departureDate
+    ? formatUtcDateOnly(
+        booking.departureDate instanceof Date
+          ? booking.departureDate
+          : new Date(booking.departureDate)
+      )
+    : request.departureDate;
+
   return {
+    id: booking.id,
     bookingId: booking.id,
     bookingCode: booking.bookingCode,
+    routeId: route.id,
+    departureDate,
     status: booking.status,
     route: {
       id: route.id,
@@ -151,6 +187,8 @@ export function formatCreateBookingResponse(
       duration: route.duration,
       busType: route.busType,
       licensePlate: route.licensePlate ?? null,
+      pickupPoints: route.pickupPoints ?? null,
+      dropoffPoints: route.dropoffPoints ?? null,
       operatorId: route.operatorId,
       operatorName,
       operator: route.operator
@@ -170,6 +208,7 @@ export function formatCreateBookingResponse(
       currency: 'VND',
       breakdown: priceBreakdown,
     },
+    promoCode: booking.promoCode ?? undefined,
     paymentDeadline: booking.paymentDeadline.toISOString(),
     createdAt: booking.createdAt.toISOString(),
   };

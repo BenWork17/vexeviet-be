@@ -158,10 +158,12 @@ export class RouteController {
         return;
       }
 
-      const page = req.query.page ? Number(req.query.page) : 1;
-      const limit = req.query.limit ? Number(req.query.limit) : 20;
-
-      const result = await this.routeService.findByOperator(req.user.userId, page, limit);
+      const result = await this.routeService.findByOperator(req.user.userId, {
+        q: typeof req.query.q === 'string' ? req.query.q : undefined,
+        status: req.query.status as RouteStatus | undefined,
+        page: req.query.page ? Number(req.query.page) : 1,
+        limit: req.query.limit ? Number(req.query.limit) : 20,
+      });
 
       res.status(200).json({
         success: true,
@@ -171,6 +173,34 @@ export class RouteController {
       res.status(500).json({
         success: false,
         error: error instanceof Error ? error.message : 'Failed to fetch routes',
+      });
+    }
+  };
+
+  /** `GET /routes/min-prices` — Public daily min price strip centered on `date`. */
+  getMinPrices = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const origin = typeof req.query.origin === 'string' ? req.query.origin : '';
+      const destination = typeof req.query.destination === 'string' ? req.query.destination : '';
+      const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+      const days = req.query.days ? Number(req.query.days) : 7;
+
+      const result = await this.routeService.getMinPrices({
+        origin,
+        destination,
+        date,
+        days,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+        days: result.days,
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to fetch min prices',
       });
     }
   };

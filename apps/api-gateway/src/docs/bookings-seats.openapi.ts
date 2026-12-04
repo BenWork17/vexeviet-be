@@ -63,6 +63,75 @@ export const bookingAndSeatPaths = {
       },
     },
   },
+  '/api/v1/vouchers/validate': {
+    post: {
+      tags: ['Vouchers'],
+      summary: 'Validate a promo code and compute discount amount',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['code', 'subtotal'],
+              properties: {
+                code: { type: 'string' },
+                subtotal: { type: 'number', minimum: 0 },
+                routeId: { type: 'string', format: 'uuid' },
+                operatorId: { type: 'string', format: 'uuid' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: { description: 'Voucher validation result' },
+      },
+    },
+  },
+  '/api/v1/bookings/lookup': {
+    get: {
+      tags: ['Bookings'],
+      summary: 'Public multi-mode booking lookup by code, phone, or email',
+      parameters: [
+        { name: 'code', in: 'query', schema: { type: 'string' } },
+        { name: 'phone', in: 'query', schema: { type: 'string' } },
+        { name: 'email', in: 'query', schema: { type: 'string' } },
+      ],
+      responses: {
+        200: { description: 'Sanitized booking lookup list' },
+      },
+    },
+  },
+  '/api/v1/bookings/shared/{token}': {
+    get: {
+      tags: ['Bookings'],
+      summary: 'Public Trip Safety Share view verified by HMAC-SHA256 token',
+      parameters: [
+        { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+      ],
+      responses: {
+        200: { description: 'Sanitized trip-only details' },
+        400: { description: 'Invalid share token' },
+        410: { description: 'Expired share token' },
+      },
+    },
+  },
+  '/api/v1/bookings/{id}/share-token': {
+    post: {
+      tags: ['Bookings'],
+      summary: 'Generate a stateless expiring Trip Safety Share link token',
+      security: [{ bearerAuth: [] }],
+      parameters: [
+        { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+      ],
+      responses: {
+        200: { description: 'Generated share token and path' },
+        401: { description: 'Unauthorized' },
+        404: { description: 'Booking not found' },
+      },
+    },
+  },
   '/api/v1/bookings/code/{code}': {
     get: {
       tags: ['Bookings'],

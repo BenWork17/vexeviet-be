@@ -74,6 +74,8 @@ export interface RouteSnapshot {
   duration: number;
   busType: string;
   licensePlate?: string | null;
+  pickupPoints?: Prisma.JsonValue | null;
+  dropoffPoints?: Prisma.JsonValue | null;
   operatorId?: string;
   operatorName: string;
   operator?: {
@@ -87,8 +89,11 @@ export interface RouteSnapshot {
 
 // Create booking response
 export interface CreateBookingResponse {
+  id: string;
   bookingId: string;
   bookingCode: string; // VXV123456
+  routeId?: string;
+  departureDate?: string; // YYYY-MM-DD
   status: BookingStatus;
   route: RouteSnapshot;
   passengers: PassengerInfo[];
@@ -98,6 +103,7 @@ export interface CreateBookingResponse {
     currency: 'VND';
     breakdown: PriceBreakdown;
   };
+  promoCode?: string;
   paymentDeadline: string; // ISO 8601 (15 minutes from now)
   paymentUrl?: string;
   createdAt: string;

@@ -40,6 +40,8 @@ export const bookingDetailInclude = {
       duration: true,
       busType: true,
       licensePlate: true,
+      pickupPoints: true,
+      dropoffPoints: true,
       price: true,
       operatorId: true,
       operator: {
@@ -102,13 +104,22 @@ export class BookingRepository {
     });
   }
 
-  async findByIdempotencyKey(key: string): Promise<Booking | null> {
+  async findLookupMatches(
+    where: Prisma.BookingWhereInput,
+    take = 20
+  ): Promise<BookingDetailRow[]> {
+    return prisma.booking.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take,
+      include: bookingDetailInclude,
+    });
+  }
+
+  async findByIdempotencyKey(key: string): Promise<BookingDetailRow | null> {
     return prisma.booking.findUnique({
       where: { idempotencyKey: key },
-      include: {
-        passengers: true,
-        seats: true,
-      },
+      include: bookingDetailInclude,
     });
   }
 
@@ -127,11 +138,15 @@ export class BookingRepository {
             name: true,
             origin: true,
             destination: true,
+            departureLocation: true,
+            arrivalLocation: true,
             departureTime: true,
             arrivalTime: true,
             duration: true,
             busType: true,
             licensePlate: true,
+            pickupPoints: true,
+            dropoffPoints: true,
             operatorId: true,
             operator: {
               select: {
@@ -150,6 +165,7 @@ export class BookingRepository {
             seatNumber: true,
           },
         },
+        seats: true,
       },
     });
   }
@@ -177,13 +193,14 @@ export class BookingRepository {
       cancelledAt: Date;
       cancellationReason: string;
     }>
-  ): Promise<Booking> {
+  ): Promise<BookingDetailRow> {
     return prisma.booking.update({
       where: { id },
       data: {
         status,
         ...additionalData,
       },
+      include: bookingDetailInclude,
     });
   }
 
@@ -200,11 +217,15 @@ export class BookingRepository {
             name: true,
             origin: true,
             destination: true,
+            departureLocation: true,
+            arrivalLocation: true,
             departureTime: true,
             arrivalTime: true,
             duration: true,
             busType: true,
             licensePlate: true,
+            pickupPoints: true,
+            dropoffPoints: true,
             operatorId: true,
             operator: {
               select: {
@@ -223,6 +244,7 @@ export class BookingRepository {
             seatNumber: true,
           },
         },
+        seats: true,
       },
     });
   }

@@ -5,6 +5,7 @@ import {
   AdminRoute,
   AdminRouteQuery,
   OperatorRoute,
+  OperatorRouteQuery,
   PaginatedResponse,
 } from '../types';
 
@@ -25,14 +26,17 @@ export class RouteAdminService {
 
   async findByOperator(
     operatorId: string,
-    page = 1,
-    limit = 20
+    query: OperatorRouteQuery = {}
   ): Promise<PaginatedResponse<OperatorRoute>> {
+    const page = Math.max(query.page ?? 1, 1);
+    const limit = Math.min(Math.max(query.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
     const skip = (page - 1) * limit;
 
+    const where = this.buildOperatorWhereClause(operatorId, query);
+
     const [rows, total] = await Promise.all([
-      this.routeRepo.findOperatorPage(operatorId, skip, limit),
-      this.routeRepo.countOperatorRoutes(operatorId),
+      this.routeRepo.findOperatorPage(where, skip, limit),
+      this.routeRepo.countOperatorRoutes(where),
     ]);
 
     const seats = await this.loadSeatData(rows);
@@ -132,6 +136,28 @@ export class RouteAdminService {
     };
   }
 
+  private buildOperatorWhereClause(
+    operatorId: string,
+    query: OperatorRouteQuery
+  ): Prisma.RouteWhereInput {
+    const where: Prisma.RouteWhereInput = {
+      operatorId,
+      status: query.status ? query.status : { not: RouteStatus.DELETED },
+    };
+
+    const q = query.q?.trim();
+    if (q) {
+      where.OR = [
+        { name: { contains: q } },
+        { origin: { contains: q } },
+        { destination: { contains: q } },
+        { licensePlate: { contains: q } },
+      ];
+    }
+
+    return where;
+  }
+
   private buildAdminWhereClause(query: AdminRouteQuery): Prisma.RouteWhereInput {
     const where: Prisma.RouteWhereInput = {};
 
@@ -145,11 +171,13 @@ export class RouteAdminService {
       where.operatorId = query.operatorId;
     }
 
-    if (query.q) {
+    const q = query.q?.trim();
+    if (q) {
       where.OR = [
-        { name: { contains: query.q } },
-        { origin: { contains: query.q } },
-        { destination: { contains: query.q } },
+        { name: { contains: q } },
+        { origin: { contains: q } },
+        { destination: { contains: q } },
+        { licensePlate: { contains: q } },
       ];
     }
 
@@ -219,6 +247,7 @@ export class RouteAdminService {
       destination: row.destination,
       departureTime: row.departureTime,
       busType: row.busType,
+      licensePlate: row.licensePlate ?? null,
       totalSeats: seatData.totalSeats,
       availableSeats: seatData.availableSeats,
       price: row.price.toNumber(),

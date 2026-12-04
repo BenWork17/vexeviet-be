@@ -1,8 +1,10 @@
 import { Request, Response } from 'express';
 import { paymentService } from '../services/payment.service';
+import { verifyVietQRWebhookAuth } from '../services/vietqr.service';
 import { paymentAdminController } from './payment-admin.controller';
 import { AuthRequest, canAccessBooking, sendForbidden } from '../middlewares/auth.middleware';
-import { CreatePaymentRequest, RefundRequest } from '../types';
+import { paymentConfig } from '../config';
+import { CreatePaymentRequest, RefundRequest, VietQRWebhookPayload } from '../types';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -266,6 +268,108 @@ export class PaymentController {
       res.status(statusCode).json({
         success: false,
         error: error instanceof Error ? error.message : 'Failed to process refund',
+        code: (error as { code?: string }).code,
+      });
+    }
+  };
+
+  vietqrWebhook = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const rawSignature = req.headers['x-vietqr-signature'];
+      const signatureHeader = Array.isArray(rawSignature) ? rawSignature[0] : rawSignature;
+
+      const rawSecret = req.headers['x-webhook-secret'];
+      let secretHeader = Array.isArray(rawSecret) ? rawSecret[0] : rawSecret;
+      if (!secretHeader && typeof req.headers.authorization === 'string') {
+        const auth = req.headers.authorization.trim();
+        if (auth.toLowerCase().startsWith('apikey ')) {
+          secretHeader = auth.slice(7).trim();
+        }
+      }
+
+      const authCheck = verifyVietQRWebhookAuth({
+        signatureHeader,
+        secretHeader,
+        rawBody: (req as Request & { rawBody?: string }).rawBody,
+        parsedBody: (req.body || {}) as Record<string, unknown>,
+      });
+
+      if (!authCheck.ok) {
+        res.status(authCheck.statusCode).json({
+          success: false,
+          error: authCheck.message,
+          code: authCheck.code,
+        });
+        return;
+      }
+
+      const result = await paymentService.handleVietQRWebhook(req.body as VietQRWebhookPayload);
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      const statusCode = (error as { statusCode?: number }).statusCode || 400;
+      res.status(statusCode).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to process VietQR webhook',
+        code: (error as { code?: string }).code,
+      });
+    }
+  };
+
+  confirmVietQR = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const user = (req as AuthRequest).user;
+      if (!user) {
+        res.status(401).json({ success: false, error: 'Unauthorized', code: 'UNAUTHORIZED' });
+        return;
+      }
+
+      if (!paymentConfig.vietqr.sandboxConfirmEnabled) {
+        res.status(403).json({
+          success: false,
+          error: 'VietQR sandbox confirmation is disabled in this environment',
+          code: 'SANDBOX_DISABLED',
+        });
+        return;
+      }
+
+      const { paymentId } = req.params;
+      if (!isUuid(paymentId)) {
+        res.status(400).json({
+          success: false,
+          error: 'paymentId must be a valid uuid',
+          code: 'INVALID_ID',
+        });
+        return;
+      }
+
+      const owner = await paymentService.getBookingOwnerByPaymentId(paymentId);
+      if (!owner) {
+        res.status(404).json({
+          success: false,
+          error: 'Payment not found',
+          code: 'PAYMENT_NOT_FOUND',
+        });
+        return;
+      }
+
+      if (!canAccessBooking(user, owner)) {
+        sendForbidden(res);
+        return;
+      }
+
+      const result = await paymentService.confirmVietQRSandbox(paymentId, user);
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      const statusCode = (error as { statusCode?: number }).statusCode || 400;
+      res.status(statusCode).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to confirm VietQR payment',
         code: (error as { code?: string }).code,
       });
     }

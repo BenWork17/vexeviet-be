@@ -10,7 +10,7 @@
     "type-check": "tsc --noEmit",
     "lint": "eslint src --ext .ts",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
-    "test": "tsx --test src/services/review.service.test.ts src/validators/booking.validator.test.ts"
+    "test": "tsx --test src/services/booking-formatters.test.ts src/services/voucher.service.test.ts src/services/trip-share.service.test.ts src/services/booking-lookup.service.test.ts src/services/review.service.test.ts src/validators/booking.validator.test.ts"
   },
   "dependencies": {
     "@vexeviet/common": "workspace:*",

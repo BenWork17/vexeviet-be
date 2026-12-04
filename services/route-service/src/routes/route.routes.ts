@@ -10,6 +10,8 @@ import {
   validateUpdateRoute,
   validateAdminRouteQuery,
   validateAdminOperatorQuery,
+  validateOperatorRouteQuery,
+  validateMinPricesQuery,
 } from '../validators/route.validator';
 
 const router: IRouter = Router();
@@ -46,7 +48,15 @@ router.get(
   '/my/routes',
   authMiddleware,
   operatorMiddleware,
+  validateOperatorRouteQuery,
   routeController.findMyRoutes as RequestHandler
+);
+
+// Public daily min-price strip — static, must precede `/:id`
+router.get(
+  '/min-prices',
+  validateMinPricesQuery,
+  routeController.getMinPrices as RequestHandler
 );
 
 // Public routes
@@ -57,6 +67,7 @@ router.get('/:id', routeController.findById as RequestHandler);
 // which is what lets an ADMIN act on a route it does not own.
 router.post('/', authMiddleware, operatorMiddleware, validateCreateRoute, routeController.create as RequestHandler);
 router.put('/:id', authMiddleware, operatorMiddleware, validateUpdateRoute, routeController.update as RequestHandler);
+router.patch('/:id', authMiddleware, operatorMiddleware, validateUpdateRoute, routeController.update as RequestHandler);
 router.delete('/:id', authMiddleware, operatorMiddleware, routeController.delete as RequestHandler);
 
 export default router;

@@ -26,6 +26,30 @@ export const paymentPaths = {
       },
     },
   },
+  '/api/v1/payments/vietqr/webhook': {
+    post: {
+      tags: ['Payments', 'Webhooks'],
+      summary: 'VietQR bank transfer webhook (HMAC/secret verified)',
+      responses: {
+        200: { description: 'Payment completed and booking synced' },
+        401: { description: 'Invalid webhook signature' },
+      },
+    },
+  },
+  '/api/v1/payments/{paymentId}/confirm-vietqr': {
+    post: {
+      tags: ['Payments'],
+      summary: 'Sandbox confirmation helper for VietQR bank transfer payments',
+      security: [{ bearerAuth: [] }],
+      parameters: [
+        { name: 'paymentId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+      ],
+      responses: {
+        200: { description: 'Sandbox VietQR payment confirmed' },
+        403: { description: 'Disabled in production or forbidden' },
+      },
+    },
+  },
   '/api/v1/payments/{paymentId}': {
     get: {
       tags: ['Payments'],

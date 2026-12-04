@@ -13,6 +13,19 @@ import { SeatRepository } from '../repositories/seat.repository';
 import { BookingAdminService } from './booking-admin.service';
 import { BookingInternalService } from './booking-internal.service';
 import {
+  BookingLookupQuery,
+  BookingLookupResponse,
+  BookingLookupService,
+} from './booking-lookup.service';
+import {
+  computeShareExpiry,
+  formatSharedTripResponse,
+  SharedTripResponse,
+  signTripShareToken,
+  verifyTripShareToken,
+} from './trip-share.service';
+import { voucherService } from './voucher.service';
+import {
   calculateBookingPrice,
   formatBookingDetailResponse,
   formatBookingResponse,
@@ -33,9 +46,12 @@ import {
   AdminBulkConfirmResponse,
 } from '../types';
 import {
+  AppError,
+  ValidationError,
   NotFoundError,
   SeatsUnavailableError,
   ConflictError,
+  GoneError,
 } from '../middlewares/error.middleware';
 
 const generateBookingCode = customAlphabet('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', 7);
@@ -45,12 +61,14 @@ export class BookingService {
   private seatRepo: SeatRepository;
   private internalService: BookingInternalService;
   private adminService: BookingAdminService;
+  private lookupService: BookingLookupService;
 
   constructor() {
     this.bookingRepo = new BookingRepository();
     this.seatRepo = new SeatRepository();
     this.internalService = new BookingInternalService(this.bookingRepo, this.seatRepo);
     this.adminService = new BookingAdminService(this.bookingRepo, this.seatRepo);
+    this.lookupService = new BookingLookupService(this.bookingRepo);
   }
 
   async createBooking(
@@ -114,10 +132,70 @@ export class BookingService {
       throw new SeatsUnavailableError(availability.unavailableSeats);
     }
 
-    const priceBreakdown = calculateBookingPrice(
-      Number(route.price),
+    const templateSeats = route.busTemplateId
+      ? await prisma.seat.findMany({
+          where: {
+            busTemplateId: route.busTemplateId,
+            seatNumber: { in: selectedSeats },
+          },
+          select: {
+            id: true,
+            seatNumber: true,
+            priceModifier: true,
+          },
+        })
+      : [];
+
+    const seatMetaByNumber = new Map(
+      templateSeats.map((seat) => [
+        seat.seatNumber,
+        { id: seat.id, priceModifier: Number(seat.priceModifier) },
+      ])
+    );
+
+    const baseRoutePrice = Number(route.price);
+    const seatPrices = selectedSeats.map((seatNumber: string) => {
+      const modifier = seatMetaByNumber.get(seatNumber)?.priceModifier ?? 0;
+      return Math.max(0, baseRoutePrice + modifier);
+    });
+
+    const basePriceBreakdown = calculateBookingPrice(
+      seatPrices,
       selectedSeats.length,
-      data.addons
+      data.addons,
+      0
+    );
+    const subtotalForVoucher =
+      basePriceBreakdown.tickets +
+      (basePriceBreakdown.insurance || 0) +
+      (basePriceBreakdown.meal || 0) +
+      (basePriceBreakdown.extraLuggage || 0);
+
+    let appliedPromoCode: string | undefined;
+    let appliedDiscount = 0;
+
+    if (typeof data.promoCode === 'string' && data.promoCode.trim().length > 0) {
+      const voucher = voucherService.validateVoucher({
+        code: data.promoCode,
+        subtotal: subtotalForVoucher,
+        routeId: data.routeId,
+        operatorId: route.operatorId,
+      });
+
+      if (!voucher.valid) {
+        const message = voucher.message || 'Mã ưu đãi không hợp lệ';
+        throw new ValidationError(message, [{ field: 'promoCode', message }]);
+      }
+
+      appliedPromoCode = voucher.code;
+      appliedDiscount = voucher.discountAmount;
+    }
+
+    const priceBreakdown = calculateBookingPrice(
+      seatPrices,
+      selectedSeats.length,
+      data.addons,
+      appliedDiscount
     );
 
     const bookingCode = `${config.booking.codePrefix}${generateBookingCode()}`;
@@ -151,19 +229,24 @@ export class BookingService {
         contactEmail: data.contactInfo?.email || (data as any).contactEmail || '',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         contactPhone: data.contactInfo?.phone || (data as any).contactPhone || '',
-        promoCode: data.promoCode,
+        promoCode: appliedPromoCode,
         idempotencyKey: data.idempotencyKey,
         notes: data.notes,
       };
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const passengers = (data.passengers || []).map((p: any, index: number) => ({
-        firstName: p.firstName,
-        lastName: p.lastName,
-        seatNumber: p.seatNumber || (Array.isArray(selectedSeats) ? selectedSeats[index] : ''),
-        idNumber: p.idNumber,
-        dateOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth) : undefined,
-      }));
+      const passengers = (data.passengers || []).map((p: any, index: number) => {
+        const seatNumber =
+          p.seatNumber || (Array.isArray(selectedSeats) ? selectedSeats[index] : '');
+        return {
+          firstName: p.firstName,
+          lastName: p.lastName,
+          seatNumber,
+          seatId: seatMetaByNumber.get(seatNumber)?.id,
+          idNumber: p.idNumber,
+          dateOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth) : undefined,
+        };
+      });
 
       const bookingSeats = (selectedSeats || []).map((seatNumber: string) => ({
         routeId: data.routeId,
@@ -178,10 +261,18 @@ export class BookingService {
       return this.bookingRepo.create(bookingData, passengers, bookingSeats);
     });
 
-    await prisma.bookingSeat.updateMany({
-      where: { holdId },
-      data: { bookingId: booking.id },
-    });
+    await Promise.all(
+      selectedSeats.map((seatNumber: string, index: number) =>
+        prisma.bookingSeat.updateMany({
+          where: { holdId, seatNumber },
+          data: {
+            bookingId: booking.id,
+            seatId: seatMetaByNumber.get(seatNumber)?.id ?? null,
+            price: seatPrices[index],
+          },
+        })
+      )
+    );
 
     return formatCreateBookingResponse(booking, route, data, priceBreakdown, selectedSeats);
   }
@@ -206,7 +297,48 @@ export class BookingService {
     actor: { userId: string; role?: UserRole }
   ): boolean {
     if (booking.userId === actor.userId) return true;
+    if (actor.role === 'ADMIN') return true;
     return actor.role === 'OPERATOR' && booking.route?.operatorId === actor.userId;
+  }
+
+  async createShareToken(
+    bookingId: string,
+    actor: { userId: string; role?: UserRole }
+  ): Promise<{ token: string; sharePath: string; expiresAt: string }> {
+    const booking = await this.bookingRepo.findById(bookingId);
+    if (!booking || !this.canReadBooking(booking, actor)) {
+      throw new NotFoundError('Booking', bookingId);
+    }
+
+    const expiresAt = computeShareExpiry(booking.departureDate, booking.route?.arrivalTime);
+    const token = signTripShareToken(booking.id, expiresAt);
+
+    return {
+      token,
+      sharePath: `/trip-share/${token}`,
+      expiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  async getSharedTrip(token: string): Promise<SharedTripResponse> {
+    const verified = verifyTripShareToken(token);
+    if (!verified.ok) {
+      if (verified.code === 'SHARE_TOKEN_EXPIRED') {
+        throw new GoneError(verified.message, verified.code);
+      }
+      throw new AppError(verified.message, 400, verified.code);
+    }
+
+    const booking = await this.bookingRepo.findById(verified.bookingId);
+    if (!booking) {
+      throw new NotFoundError('Booking', verified.bookingId);
+    }
+
+    return formatSharedTripResponse(booking, verified.expiresAt);
+  }
+
+  async lookupBookings(query: BookingLookupQuery): Promise<BookingLookupResponse> {
+    return this.lookupService.lookup(query);
   }
 
   async getBookingByCode(
@@ -331,6 +463,13 @@ export class BookingService {
     reason: string
   ): Promise<BookingDetailResponse> {
     return this.adminService.cancelBookingAsAdmin(bookingId, actor, reason);
+  }
+
+  confirmBookingAsAdmin(
+    bookingId: string,
+    actor: TokenPayload
+  ): Promise<BookingDetailResponse> {
+    return this.adminService.confirmBookingAsAdmin(bookingId, actor);
   }
 
   cancelBookingsAsAdmin(

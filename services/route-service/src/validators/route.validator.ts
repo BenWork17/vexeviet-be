@@ -17,6 +17,8 @@ export const createRouteSchema = z
       .min(1, 'Destination is required'),
     departureLocation: z.string().optional().nullable(),
     arrivalLocation: z.string().optional().nullable(),
+    description: z.string().optional().nullable(),
+    distance: z.number().nonnegative().optional().nullable(),
     departureTime: isoDateString,
     arrivalTime: isoDateString,
     duration: z
@@ -26,6 +28,7 @@ export const createRouteSchema = z
       .number({ required_error: 'Price is required' })
       .min(0, 'Price must be a non-negative number'),
     busType: z.nativeEnum(BusType).optional(),
+    licensePlate: z.string().trim().max(30).optional().nullable(),
     busTemplateId: z
       .string({ required_error: 'busTemplateId is required' })
       .uuid('busTemplateId must be a valid UUID'),
@@ -56,11 +59,14 @@ export const updateRouteSchema = z
     destination: z.string().trim().min(1).optional(),
     departureLocation: z.string().optional().nullable(),
     arrivalLocation: z.string().optional().nullable(),
+    description: z.string().optional().nullable(),
+    distance: z.number().nonnegative().optional().nullable(),
     departureTime: isoDateString.optional(),
     arrivalTime: isoDateString.optional(),
     duration: z.number().positive('Duration must be a positive number').optional(),
     price: z.number().min(0, 'Price must be a non-negative number').optional(),
     busType: z.nativeEnum(BusType).optional(),
+    licensePlate: z.string().trim().max(30).optional().nullable(),
     busTemplateId: z.string().uuid('busTemplateId must be a valid UUID').optional(),
     status: z.nativeEnum(RouteStatus).optional(),
     amenities: z.unknown().optional(),
@@ -94,6 +100,29 @@ export const adminOperatorQuerySchema = z.object({
   limit: z.string().optional(),
 });
 
+export const operatorRouteQuerySchema = z.object({
+  status: z.nativeEnum(RouteStatus).optional(),
+  q: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export const minPricesQuerySchema = z.object({
+  origin: z.string({ required_error: 'origin is required' }).trim().min(1, 'origin is required'),
+  destination: z
+    .string({ required_error: 'destination is required' })
+    .trim()
+    .min(1, 'destination is required'),
+  date: z
+    .string()
+    .trim()
+    .refine((val) => /^\d{4}-\d{2}-\d{2}/.test(val) && !Number.isNaN(Date.parse(val)), {
+      message: 'date must be a valid YYYY-MM-DD date',
+    })
+    .optional(),
+  days: z.coerce.number().int().min(1).max(15).optional(),
+});
+
 function toZodMiddleware(schema: z.ZodSchema, source: 'body' | 'query') {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const parsed = schema.safeParse(req[source]);
@@ -113,3 +142,5 @@ export const validateCreateRoute = toZodMiddleware(createRouteSchema, 'body');
 export const validateUpdateRoute = toZodMiddleware(updateRouteSchema, 'body');
 export const validateAdminRouteQuery = toZodMiddleware(adminRouteQuerySchema, 'query');
 export const validateAdminOperatorQuery = toZodMiddleware(adminOperatorQuerySchema, 'query');
+export const validateOperatorRouteQuery = toZodMiddleware(operatorRouteQuerySchema, 'query');
+export const validateMinPricesQuery = toZodMiddleware(minPricesQuerySchema, 'query');

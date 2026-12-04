@@ -1,6 +1,7 @@
 import { Router, IRouter } from 'express';
 import { BookingController } from '../controllers/booking.controller';
 import { SeatController } from '../controllers/seat.controller';
+import { VoucherController } from '../controllers/voucher.controller';
 import reviewRoutes from './review.routes';
 import {
   authMiddleware,
@@ -11,11 +12,14 @@ import {
 import { internalKeyMiddleware } from '../middlewares/internal-key.middleware';
 import {
   validateBody,
+  validateQuery,
   createBookingSchema,
   cancelBookingSchema,
   checkSeatsSchema,
   holdSeatsSchema,
   validateSeatsSchema,
+  validateVoucherSchema,
+  bookingLookupQuerySchema,
 } from '../validators/booking.validator';
 import {
   validateAdminBookingQuery,
@@ -33,6 +37,29 @@ import {
 const router: IRouter = Router();
 const bookingController = new BookingController();
 const seatController = new SeatController();
+const voucherController = new VoucherController();
+
+// =====================================================
+// VOUCHER ROUTES
+// =====================================================
+
+/**
+ * @route   GET /api/v1/vouchers
+ * @desc    List active public promo vouchers
+ * @access  Public
+ */
+router.get('/vouchers', voucherController.list);
+
+/**
+ * @route   POST /api/v1/vouchers/validate
+ * @desc    Validate promo code & compute discount amount
+ * @access  Public
+ */
+router.post(
+  '/vouchers/validate',
+  validateBody(validateVoucherSchema),
+  voucherController.validate
+);
 
 // =====================================================
 // BOOKING ROUTES
@@ -111,15 +138,27 @@ router.post(
 
 /**
  * @route   POST /api/v1/bookings/admin/:id/cancel
- * @desc    Cancel any booking on behalf of an ADMIN, with a stated reason
- * @access  Private (ADMIN only)
+ * @desc    Cancel a booking on behalf of an ADMIN (any) or OPERATOR (own routes only), with a stated reason
+ * @access  Private (ADMIN or OPERATOR owning the route)
  */
 router.post(
   `/bookings/admin/:id(${UUID_PARAM})/cancel`,
   authMiddleware,
-  adminOnly,
+  operatorOrAdmin,
   validateAdminCancelBody,
   bookingController.adminCancel
+);
+
+/**
+ * @route   POST /api/v1/bookings/admin/:id/confirm
+ * @desc    Confirm a single PENDING booking on behalf of an ADMIN (any) or OPERATOR (own routes only)
+ * @access  Private (ADMIN or OPERATOR owning the route)
+ */
+router.post(
+  `/bookings/admin/:id(${UUID_PARAM})/confirm`,
+  authMiddleware,
+  operatorOrAdmin,
+  bookingController.adminConfirm
 );
 
 /**
@@ -134,6 +173,25 @@ router.patch(
   validateAdminBookingNotesBody,
   bookingController.adminNotes
 );
+
+/**
+ * @route   GET /api/v1/bookings/lookup
+ * @desc    Multi-mode public booking lookup by code, phone, and/or email
+ * @access  Public (optional auth)
+ */
+router.get(
+  '/bookings/lookup',
+  optionalAuth,
+  validateQuery(bookingLookupQuerySchema),
+  bookingController.lookup
+);
+
+/**
+ * @route   GET /api/v1/bookings/shared/:token
+ * @desc    Public Trip Safety Share view verified by stateless HMAC-SHA256 token
+ * @access  Public
+ */
+router.get('/bookings/shared/:token', bookingController.getSharedTrip);
 
 /**
  * @route   GET /api/v1/bookings/code/:code
@@ -160,6 +218,17 @@ router.post(
  * @access  Private (requires auth)
  */
 router.get('/bookings/my', authMiddleware, bookingController.getMyBookings);
+
+/**
+ * @route   POST /api/v1/bookings/:id/share-token
+ * @desc    Generate stateless expiring Trip Safety Share token for a booking
+ * @access  Private (owner, ADMIN, or route OPERATOR)
+ */
+router.post(
+  `/bookings/:id(${UUID_PARAM})/share-token`,
+  authMiddleware,
+  bookingController.createShareToken
+);
 
 /**
  * @route   GET /api/v1/bookings/:id

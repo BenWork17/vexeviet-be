@@ -275,6 +275,105 @@ export class BookingController {
   };
 
   /**
+   * Public multi-mode booking lookup
+   * GET /api/v1/bookings/lookup?code=...&phone=...&email=...
+   */
+  lookup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await this.bookingService.lookupBookings({
+        code: typeof req.query.code === 'string' ? req.query.code : undefined,
+        phone: typeof req.query.phone === 'string' ? req.query.phone : undefined,
+        email: typeof req.query.email === 'string' ? req.query.email : undefined,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /**
+   * Generate stateless expiring Trip Safety Share token
+   * POST /api/v1/bookings/:id/share-token
+   */
+  createShareToken = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        res.status(401).json({
+          success: false,
+          error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+        });
+        return;
+      }
+
+      const { id } = req.params;
+      const bookingId = Array.isArray(id) ? id[0] : id;
+      const result = await this.bookingService.createShareToken(bookingId, {
+        userId: req.user.userId,
+        role: req.user.role,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /**
+   * Public Trip Safety Share details
+   * GET /api/v1/bookings/shared/:token
+   */
+  getSharedTrip = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { token } = req.params;
+      const shareToken = Array.isArray(token) ? token[0] : token;
+      const result = await this.bookingService.getSharedTrip(shareToken);
+
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /**
+   * Admin/Operator: confirm a single booking
+   * POST /api/v1/bookings/admin/:id/confirm
+   */
+  adminConfirm = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        res.status(401).json({
+          success: false,
+          error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+        });
+        return;
+      }
+
+      const { id } = req.params;
+      const bookingId = Array.isArray(id) ? id[0] : id;
+
+      const booking = await this.bookingService.confirmBookingAsAdmin(bookingId, req.user);
+
+      res.status(200).json({
+        success: true,
+        data: booking,
+        message: 'Booking confirmed successfully',
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /**
    * Admin: cancel any booking regardless of its owner
    * POST /api/v1/bookings/admin/:id/cancel
    *

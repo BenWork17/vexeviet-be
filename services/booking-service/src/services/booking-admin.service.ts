@@ -164,6 +164,10 @@ export class BookingAdminService {
       throw new NotFoundError('Booking', bookingId);
     }
 
+    if (actor.role === 'OPERATOR' && booking.route?.operatorId !== actor.userId) {
+      throw new NotFoundError('Booking', bookingId);
+    }
+
     if (booking.status === BookingStatus.CANCELLED) {
       throw new ConflictError('Booking is already cancelled');
     }
@@ -201,7 +205,62 @@ export class BookingAdminService {
         bookingCode: booking.bookingCode,
         previousStatus,
         reason,
-        adminOverride: true,
+        adminOverride: actor.role === 'ADMIN',
+      },
+    });
+
+    return formatBookingDetailResponse(updatedBooking);
+  }
+
+  async confirmBookingAsAdmin(
+    bookingId: string,
+    actor: TokenPayload
+  ): Promise<BookingDetailResponse> {
+    const booking = await this.bookingRepo.findById(bookingId);
+
+    if (!booking) {
+      throw new NotFoundError('Booking', bookingId);
+    }
+
+    if (actor.role === 'OPERATOR' && booking.route?.operatorId !== actor.userId) {
+      throw new NotFoundError('Booking', bookingId);
+    }
+
+    if (booking.status !== BookingStatus.PENDING) {
+      throw new ConflictError(`Cannot confirm booking with status: ${booking.status}`);
+    }
+
+    const paidIds = await this.bookingRepo.findIdsWithLatestPaymentStatusAmong(
+      PaymentStatus.COMPLETED,
+      [bookingId]
+    );
+    const hadCompletedPayment = paidIds.includes(bookingId);
+
+    const updatedBooking = await this.bookingRepo.updateStatus(
+      bookingId,
+      BookingStatus.CONFIRMED,
+      { confirmedAt: new Date() }
+    );
+
+    const seatsConfirmed = await this.seatRepo.confirmSeatsByBookingId(bookingId);
+    this.invalidateDashboardCache();
+
+    const auditActor = await this.resolveAuditActor(actor);
+
+    await writeAuditLog({
+      actorId: auditActor.actorId,
+      actorName: auditActor.actorName,
+      actorRole: auditActor.actorRole,
+      action: 'BOOKING_CONFIRMED',
+      target: `booking:${booking.bookingCode}`,
+      targetId: booking.id,
+      severity: 'INFO',
+      metadata: {
+        bookingCode: booking.bookingCode,
+        previousStatus: booking.status,
+        seatsConfirmed,
+        hadCompletedPayment,
+        adminOverride: actor.role === 'ADMIN',
       },
     });
 
