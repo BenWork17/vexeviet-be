@@ -13,13 +13,38 @@ jobs:
   ping:
     name: Ping Render /health
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
       - name: Wake & verify VeXeViet API Gateway
         env:
           HEALTH_URL: https://vexeviet-api-8752.onrender.com/health
+          MAX_ATTEMPTS: "10"
+          RETRY_DELAY_SECONDS: "10"
         run: |
-          echo "Pinging ${HEALTH_URL}..."
-          curl -fsS --retry 2 --retry-delay 5 --max-time 45 "${HEALTH_URL}"
-          echo ""
-          echo "Keep-alive ping succeeded."
+          echo "Pinging ${HEALTH_URL} (up to ${MAX_ATTEMPTS} attempts)..."
+          for attempt in $(seq 1 "${MAX_ATTEMPTS}"); do
+            BODY_FILE=$(mktemp)
+            HTTP_CODE=$(curl -sS --max-time 45 -o "${BODY_FILE}" -w "%{http_code}" "${HEALTH_URL}" || true)
+            HTTP_CODE="${HTTP_CODE:-000}"
+            BODY=$(cat "${BODY_FILE}")
+            rm -f "${BODY_FILE}"
+
+            echo "Attempt ${attempt}/${MAX_ATTEMPTS}: HTTP ${HTTP_CODE}"
+            if [ "${HTTP_CODE}" = "200" ]; then
+              echo "${BODY}"
+              echo "Keep-alive ping succeeded."
+              exit 0
+            fi
+
+            if [ -n "${BODY}" ]; then
+              echo "Response snippet: ${BODY:0:200}"
+            fi
+
+            if [ "${attempt}" -lt "${MAX_ATTEMPTS}" ]; then
+              echo "Waiting ${RETRY_DELAY_SECONDS}s for Render cold-start/recovery..."
+              sleep "${RETRY_DELAY_SECONDS}"
+            fi
+          done
+
+          echo "::error::Render /health did not return HTTP 200 after ${MAX_ATTEMPTS} attempts."
+          exit 1
