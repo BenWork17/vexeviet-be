@@ -29,11 +29,11 @@ Cơ sở dữ liệu trên **TiDB Cloud Serverless** đã nạp sẵn `5.000` ng
 **Cổng tài liệu tương tác OpenAPI 3.0 (`/api/docs`)**
 ![Tài liệu OpenAPI Swagger của VeXeViet API](./docs/screenshots/api-swagger.jpg)
 
-**Giao diện Ứng dụng Hành khách và Cổng Quản trị kết nối trực tiếp tới Backend**
+**Giao diện Ứng dụng Hành khách, Quản trị hệ thống và Đối tác Nhà xe kết nối trực tiếp tới Backend**
 
-| Tìm kiếm chuyến xe (`apps/web`) | Dashboard vận hành (`apps/admin`) |
-| :---: | :---: |
-| ![Giao diện tìm chuyến xe](https://raw.githubusercontent.com/BenWork17/vexeviet-fe/main/docs/screenshots/web-search.jpg) | ![Giao diện Dashboard quản trị](https://raw.githubusercontent.com/BenWork17/vexeviet-fe/main/docs/screenshots/admin-dashboard.jpg) |
+| Tìm kiếm chuyến xe (`apps/web`) | Dashboard Quản trị (`ADMIN`) | Dashboard Nhà xe (`OPERATOR`) |
+| :---: | :---: | :---: |
+| ![Giao diện tìm chuyến xe](https://raw.githubusercontent.com/BenWork17/vexeviet-fe/main/docs/screenshots/web-search.jpg) | ![Giao diện Dashboard quản trị](https://raw.githubusercontent.com/BenWork17/vexeviet-fe/main/docs/screenshots/admin-dashboard.jpg) | ![Giao diện Dashboard nhà xe](https://raw.githubusercontent.com/BenWork17/vexeviet-fe/main/docs/screenshots/operator-dashboard.jpg) |
 
 ---
 
