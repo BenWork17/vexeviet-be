@@ -1,151 +1,86 @@
-# VeXeViet API Documentation
+# VeXeViet API documentation
 
-## Overview
+Reference guide for the VeXeViet Backend HTTP API exposed through `apps/api-gateway` (`http://localhost:3000` locally, `https://vexeviet-api-8752.onrender.com` on production). The live interactive specification served at `/api/docs` is the authoritative schema; this document summarizes gateway routing, authentication, rate limits, and the unified error envelope.
 
-This directory contains API documentation for the VeXeViet Backend services.
+## Interactive specifications and collections
 
-## Available Documentation
+| Surface | Location | Purpose |
+| :--- | :--- | :--- |
+| Swagger UI | `http://localhost:3000/api/docs` | Interactive OpenAPI 3.0 explorer |
+| OpenAPI JSON | `http://localhost:3000/api/docs.json` | Machine-readable OpenAPI 3.0 schema |
+| Service registry | `http://localhost:3000/services` | Active gateway route prefixes and health endpoints |
+| Postman collection | `tests/integration/VeXeViet-API.postman_collection.json` | End-to-end integration collection for Postman or Newman |
+| Postman environment | `tests/integration/VeXeViet-API.postman_environment.json` | Local environment variables for the collection |
 
-### 1. Swagger UI (Interactive)
-- **URL:** http://localhost:3000/api/docs
-- **Description:** Interactive API documentation with try-it-out functionality
+## Gateway route prefixes
 
-### 2. OpenAPI Specification (JSON)
-- **URL:** http://localhost:3000/api/docs.json
-- **Description:** Raw OpenAPI 3.0 specification
+The gateway (`apps/api-gateway/src/config/services.config.ts`) proxies all `/api/v1/*` traffic to four downstream services:
 
-### 3. Postman Collection
-- **Location:** `tests/integration/VeXeViet-API.postman_collection.json`
-- **Environment:** `tests/integration/VeXeViet-API.postman_environment.json`
-- **Import:** Open Postman → Import → Select files
+| Prefix | Downstream service | Main capabilities |
+| :--- | :--- | :--- |
+| `/health` | `api-gateway` | Process liveness and uptime check |
+| `/api/v1/auth` | `user-service` | Registration, login, JWT refresh, logout, OTP verification, password reset |
+| `/api/v1/users` | `user-service` | User profile management, admin user listing, operator profiles |
+| `/api/v1/bus-templates` | `user-service` | Read-only catalog of physical bus seat layout templates |
+| `/api/v1/uploads` | `user-service` | Avatar and operator vehicle photo uploads to Cloudinary |
+| `/api/v1/audit-logs` | `user-service` | Audit trail queries (`ADMIN` and scoped `OPERATOR`) |
+| `/api/v1/routes` | `route-service` | Route CRUD, operator own routes (`/my/routes`), 7-day lowest prices (`/min-prices`), admin listing |
+| `/api/v1/search` | `route-service` | Redis-cached route search (`/routes`), popular routes (`/popular`), autocomplete (`/suggestions`) |
+| `/api/v1/travel` | `route-service` | Hybrid RAG itinerary analysis (`/analyze`), Q&A (`/rag/ask`), status (`/rag/status`), admin reindex (`/rag/reindex`) |
+| `/api/v1/seats` | `booking-service` | Seat availability, TTL seat holds (`/hold`, `/release`), maintenance blocks (`/admin/block`, `/admin/unblock`) |
+| `/api/v1/bookings` | `booking-service` | Booking creation, multi-mode public lookup (`/lookup`), HMAC trip safety share (`/share-token`, `/shared/:token`), admin batch actions |
+| `/api/v1/vouchers` | `booking-service` | Public promo listing (`/`) and discount validation (`/validate`) |
+| `/api/v1/reviews` | `booking-service` | Passenger reviews and operator replies |
+| `/api/v1/payments` | `payment-service` | VNPay and VietQR bank transfers, status checks, refunds, reconciliation (`/admin/reconciliation`), booking resync (`/admin/:paymentId/resync`) |
+| `/api/v1/webhooks` | `payment-service` | External payment gateway IPN callbacks |
 
-## API Endpoints Summary
+## Authentication and internal calls
 
-### Health Checks
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | API Gateway health |
-
-### Authentication (`/api/v1/users/auth`)
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/register` | Register new user | No |
-| POST | `/login` | Login | No |
-| POST | `/refresh` | Refresh token | No |
-| POST | `/logout` | Logout | Yes |
-| POST | `/verify-otp` | Verify OTP | No |
-| POST | `/resend-otp` | Resend OTP | No |
-
-### User Profile (`/api/v1/users`)
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| GET | `/profile` | Get profile | Yes |
-| PATCH | `/profile` | Update profile | Yes |
-| DELETE | `/profile` | Delete account | Yes |
-
-### Bus Templates (`/api/v1/users/bus-templates`)
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| GET | `/` | Get all templates | No |
-| GET | `/:id` | Get template by ID | No |
-
-### Routes (`/api/v1/routes`)
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| GET | `/` | Get all routes | No |
-| GET | `/:id` | Get route by ID | No |
-| POST | `/` | Create route | Operator |
-| PUT | `/:id` | Update route | Operator |
-| DELETE | `/:id` | Delete route | Operator |
-
-### Search (`/api/v1/routes/search`)
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/routes` | Search routes | No |
-| GET | `/popular` | Get popular routes | No |
-| GET | `/suggestions` | Autocomplete | No |
-
-### Seats (`/api/v1/booking/seats`)
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| GET | `/availability` | Get seat availability | No |
-| POST | `/check` | Check seats | No |
-| POST | `/hold` | Hold seats | Yes |
-| POST | `/release` | Release seats | Yes |
-| POST | `/validate` | Validate seats | No |
-
-### Bookings (`/api/v1/booking/bookings`)
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/` | Create booking | Yes |
-| GET | `/my` | Get my bookings | Yes |
-| GET | `/:id` | Get booking by ID | Yes |
-| GET | `/code/:code` | Get by booking code | No |
-| POST | `/:id/cancel` | Cancel booking | Yes |
-| POST | `/:id/confirm` | Confirm (internal) | Internal |
-
-## Authentication
-
-### JWT Bearer Token
-All protected endpoints require a Bearer token in the Authorization header:
+Protected endpoints require a JWT Bearer token in the `Authorization` header:
 
 ```http
 Authorization: Bearer <access_token>
 ```
 
-### Token Flow
-1. **Register/Login** → Returns `accessToken` (15 min) + `refreshToken` (7 days)
-2. **Use accessToken** for API calls
-3. **Refresh** when token expires
-4. **Logout** to invalidate tokens
+Internal service-to-service endpoints on `booking-service` (`POST /api/v1/bookings/:id/confirm` and `POST /api/v1/bookings/:id/payment-failed`) require the `x-internal-api-key` header matching `BOOKING_SERVICE_INTERNAL_API_KEY`. When that environment variable is unset, the middleware fails closed.
 
-## Error Responses
+## Request tracing and error envelope
 
-### Standard Error Format
+The gateway and every service mount `createCorrelationMiddleware` (`packages/common/src/middlewares/correlation.middleware.ts`). The gateway generates or preserves `X-Request-Id`, returns it as a response header, forwards it downstream, and normalizes all error responses into one JSON shape:
+
 ```json
 {
   "success": false,
-  "error": "Error message",
-  "code": "ERROR_CODE"
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed",
+    "details": []
+  },
+  "requestId": "9f82a1c0-4b1e-4d9a-8c2a-1d3e5f7a9b0c"
 }
 ```
 
-### HTTP Status Codes
-| Code | Description |
-|------|-------------|
-| 200 | Success |
-| 201 | Created |
-| 400 | Bad Request (validation error) |
-| 401 | Unauthorized (missing/invalid token) |
-| 403 | Forbidden (insufficient permissions) |
-| 404 | Not Found |
-| 409 | Conflict (e.g., seats already booked) |
-| 500 | Internal Server Error |
+| HTTP status | Meaning |
+| :--- | :--- |
+| `200` / `201` | Request succeeded or resource created |
+| `400` | Validation error or malformed request payload |
+| `401` | Missing, expired, or invalid JWT |
+| `403` | Authenticated role lacks permission for the target resource |
+| `404` | Resource not found |
+| `409` | State conflict, such as seats already held or booked |
+| `429` | Rate limit exceeded |
+| `500` | Unexpected server error |
 
-## Rate Limiting
+## Rate limiting
 
-- **Default:** 100 requests per minute
-- **Auth endpoints:** 10 requests per minute
+In `apps/api-gateway/src/app.ts`, the gateway enforces a per-IP rate limit of `100` requests per `60` seconds on `/api/v1/auth/*` and `/api/v1/travel/*`. When running behind a reverse proxy, set `TRUST_PROXY_HOPS` to the exact hop count (for example `1` on Render); never set it to `true`.
 
-## Quick Start
+## Run the integration suite
 
-### 1. Start Services
+Start the local stack and run the Newman collection from the repository root:
+
 ```bash
 pnpm docker:up
 pnpm dev:services
+pnpm test:integration
 ```
-
-### 2. Access Documentation
-Open http://localhost:3000/api/docs
-
-### 3. Test with Postman
-1. Import `tests/integration/VeXeViet-API.postman_collection.json`
-2. Import `tests/integration/VeXeViet-API.postman_environment.json`
-3. Run "Auth > Register User" to get tokens
-4. Other requests will use saved tokens automatically
-
-## Versioning
-
-API version is included in URL path: `/api/v1/...`
-
-Future versions will be `/api/v2/...` with deprecation notices.
